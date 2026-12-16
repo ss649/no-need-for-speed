@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+JDK_DIR="$(ls -d "${ROOT_DIR}/.tools"/jdk-* 2>/dev/null | head -1 || true)"
+MVN_BIN="${ROOT_DIR}/.tools/apache-maven-3.9.9/bin/mvn"
+M2_REPO="${ROOT_DIR}/.tools/m2"
+
+if [[ -n "${JDK_DIR}" ]]; then
+    export JAVA_HOME="${JDK_DIR}"
+fi
+if [[ ! -x "${MVN_BIN}" ]]; then
+    MVN_BIN="mvn"
+fi
+
+# Resolve relative path arguments against the caller's working directory before cd'ing to verifier/
+RESOLVED_ARGS=()
+for arg in "$@"; do
+    if [[ "${arg}" != -* && -e "${arg}" ]]; then
+        RESOLVED_ARGS+=("$(cd "$(dirname "${arg}")" && pwd)/$(basename "${arg}")")
+    else
+        RESOLVED_ARGS+=("${arg}")
+    fi
+done
+
+ARGS_STR=""
+if [[ ${#RESOLVED_ARGS[@]} -gt 0 ]]; then
+    printf -v ARGS_STR '%s ' "${RESOLVED_ARGS[@]}"
+    ARGS_STR="${ARGS_STR% }"
+fi
+
+cd "${ROOT_DIR}/verifier"
+exec "${MVN_BIN}" -B -q -o -Dmaven.repo.local="${M2_REPO}" \
+    compile exec:java -Dexec.args="${ARGS_STR}"
